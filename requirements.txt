@@ -1,0 +1,22 @@
+# ===== 运行时依赖（版本对齐 conda myenv，250 tests 实测通过）=====
+#   torch 请按机器单独装（CPU / CUDA 自选），不要用 pip 默认装：
+#   Linux CPU:  pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+#   Linux CUDA: pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+
+fastapi==0.138.0
+uvicorn[standard]==0.49.0
+sqlalchemy==2.0.46
+alembic==1.20.1
+pydantic==2.13.4
+pydantic-settings==2.14.1
+langchain-core==1.6.6
+langchain-openai==1.3.2
+langchain-milvus==0.4.0
+langchain-huggingface==1.2.2
+langchain-text-splitters==1.1.2
+pymilvus==3.0.1
+milvus-lite==3.2.0
+sentence-transformers==5.5.0
+transformers==4.40.2
+structlog==26.1.0
+PyMySQL==1.1.2
