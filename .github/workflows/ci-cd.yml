@@ -51,10 +51,19 @@ jobs:
           cd /opt/ai-assistant-platform
           git fetch origin master
           git reset --hard origin/master
-          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install -q -r requirements.txt
           .venv/bin/alembic upgrade head
           systemctl restart mbz-rag
-          sleep 3
-          curl -sf http://127.0.0.1:8000/health \
-            && echo "部署成功 ✅" \
-            || { systemctl --no-pager --lines=30 status mbz-rag; exit 1; }
+
+          # 等待服务就绪（后端加载模型需要时间，最多等 60 秒）
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health; then
+              echo "部署成功 ✅"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "健康检查超时（服务未就绪）"
+          systemctl --no-pager --lines=30 status mbz-rag
+          exit 1
