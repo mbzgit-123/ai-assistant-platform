@@ -42,24 +42,19 @@ jobs:
     name: 部署 (CD)
     needs: test
     if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 15
     steps:
-      - name: SSH 部署到服务器
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          script: |
-            set -e
-            cd /opt/ai-assistant-platform
-            git fetch origin master
-            git reset --hard origin/master
-            .venv/bin/pip install -r requirements.txt
-            .venv/bin/alembic upgrade head
-            systemctl restart mbz-rag
-            sleep 3
-            curl -sf http://127.0.0.1:8000/health \
-              && echo "部署成功 ✅" \
-              || { systemctl --no-pager --lines=30 status mbz-rag; exit 1; }
+      - name: 部署到本机
+        run: |
+          set -e
+          cd /opt/ai-assistant-platform
+          git fetch origin master
+          git reset --hard origin/master
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/alembic upgrade head
+          systemctl restart mbz-rag
+          sleep 3
+          curl -sf http://127.0.0.1:8000/health \
+            && echo "部署成功 ✅" \
+            || { systemctl --no-pager --lines=30 status mbz-rag; exit 1; }
