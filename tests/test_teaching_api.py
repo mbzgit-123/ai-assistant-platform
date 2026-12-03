@@ -104,10 +104,24 @@ def test_teaching_conversations_endpoint():
     c.post("/api/v1/teaching/ask", json={"question": "什么是循环结构", "studentId": "s_1"})
     r = c.get("/api/v1/teaching/conversations", params={"userId": "s_1"})
     assert r.status_code == 200
-    convs = r.json()["data"]
+    data = r.json()["data"]
+    assert data["total"] == 1
+    convs = data["items"]
     assert len(convs) == 1
     assert convs[0]["title"] == "什么是循环结构"
     assert convs[0]["messageCount"] == 2
+
+
+def test_teaching_conversations_endpoint_pagination():
+    c = _client()
+    r = c.get(
+        "/api/v1/teaching/conversations",
+        params={"userId": "s_1", "limit": 10, "offset": 0},
+    )
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["total"] == 0
+    assert data["items"] == []
 
 
 def test_teaching_messages_endpoint():
@@ -116,7 +130,9 @@ def test_teaching_messages_endpoint():
     conv_id = resp.json()["data"]["conversationId"]
     r = c.get(f"/api/v1/teaching/conversations/{conv_id}")
     assert r.status_code == 200
-    msgs = r.json()["data"]
+    data = r.json()["data"]
+    assert data["total"] == 2
+    msgs = data["items"]
     assert len(msgs) == 2
     assert [m["role"] for m in msgs] == ["user", "assistant"]
     assert msgs[0]["content"] == "什么是循环结构"

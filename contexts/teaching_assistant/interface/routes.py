@@ -38,14 +38,18 @@ async def ask_stream(
 @router.get("/conversations")
 async def list_conversations(
     userId: str = Query(...),
+    limit: int = Query(10, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     service: TeachingAssistantService = Depends(get_teaching_assistant_service),
 ):
-    return ok(data=service.list_conversations(userId), trace_id=get_trace_id())
+    return ok(data=service.list_conversations(userId, limit, offset), trace_id=get_trace_id())
 
 
 @router.get("/conversations/{conversationId}")
 async def list_messages(
     conversationId: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     service: TeachingAssistantService = Depends(get_teaching_assistant_service),
 ):
-    return ok(data=service.list_messages(conversationId), trace_id=get_trace_id())
+    return ok(data=service.list_messages(conversationId, limit, offset), trace_id=get_trace_id())

@@ -155,18 +155,11 @@ class PracticeRepository:
                 "status": s.status,
                 "sessionType": s.session_type,
                 "courseTitle": s.course_title,
-                "correctCount": self._count_correct(s.practice_id),
+                "totalScore": float(s.total_score) if s.total_score is not None else 0.0,
                 "questionCount": self._count_questions(s.practice_id),
             }
             for s in sessions
         ]
-
-    def _count_correct(self, practice_id: str) -> int:
-        stmt = select(PracticeAnswer).where(
-            PracticeAnswer.practice_id == practice_id,
-            PracticeAnswer.is_correct.is_(True),
-        )
-        return len(self._session.scalars(stmt).all())
 
     def _count_questions(self, practice_id: str) -> int:
         stmt = select(PracticeAnswer).where(PracticeAnswer.practice_id == practice_id)

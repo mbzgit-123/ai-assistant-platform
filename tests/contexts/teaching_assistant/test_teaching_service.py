@@ -35,10 +35,10 @@ class _RecordingRecord:
             }
         )
 
-    def list_conversations(self, user_id):
+    def list_conversations(self, user_id, limit=20, offset=0):
         return self.conversations
 
-    def list_messages(self, conversation_id):
+    def list_messages(self, conversation_id, limit=50, offset=0):
         return self.messages
 
 
@@ -198,11 +198,17 @@ def test_ask_searches_with_top_k():
 
 def test_list_conversations_delegates():
     svc, rec, _ = _service()
-    rec.conversations = [{"conversationId": "conv_1"}]
-    assert svc.list_conversations("s_1") == [{"conversationId": "conv_1"}]
+    rec.conversations = {"items": [{"conversationId": "conv_1"}], "total": 1}
+    assert svc.list_conversations("s_1", 20, 0) == {
+        "items": [{"conversationId": "conv_1"}],
+        "total": 1,
+    }
 
 
 def test_list_messages_delegates():
     svc, rec, _ = _service()
-    rec.messages = [{"role": "user", "content": "q"}]
-    assert svc.list_messages("conv_1") == [{"role": "user", "content": "q"}]
+    rec.messages = {"items": [{"role": "user", "content": "q"}], "total": 1}
+    assert svc.list_messages("conv_1", 50, 0) == {
+        "items": [{"role": "user", "content": "q"}],
+        "total": 1,
+    }

@@ -178,7 +178,7 @@ def test_submit_backfills_session_and_history_returns_it():
     s = history["sessions"][0]
     assert s["practiceId"] == pid
     assert s["status"] == "submitted"
-    assert s["correctCount"] == 10
+    assert s["totalScore"] == 10.0
     assert s["questionCount"] == 10
 
 

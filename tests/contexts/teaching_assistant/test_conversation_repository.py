@@ -57,7 +57,9 @@ def test_list_conversations_groups_by_conversation():
     repo.record_exchange("conv_1", "s_1", "什么是循环", "循环讲解", [{"chapterId": "c1"}])
     repo.record_exchange("conv_1", "s_1", "什么是递归", "递归讲解", [{"chapterId": "c2"}])
     repo.record_exchange("conv_2", "s_1", "什么是数组", "数组讲解", [{"chapterId": "c3"}])
-    convs = repo.list_conversations("s_1")
+    result = repo.list_conversations("s_1")
+    convs = result["items"]
+    assert result["total"] == 2
     assert len(convs) == 2
     by_id = {c["conversationId"]: c for c in convs}
     assert by_id["conv_1"]["messageCount"] == 4
@@ -71,17 +73,55 @@ def test_list_conversations_filters_by_user():
     repo, s = _repo()
     repo.record_exchange("conv_1", "s_1", "q", "a", [])
     repo.record_exchange("conv_2", "s_2", "q", "a", [])
-    assert [c["conversationId"] for c in repo.list_conversations("s_1")] == ["conv_1"]
-    assert [c["conversationId"] for c in repo.list_conversations("s_2")] == ["conv_2"]
+    assert [c["conversationId"] for c in repo.list_conversations("s_1")["items"]] == ["conv_1"]
+    assert [c["conversationId"] for c in repo.list_conversations("s_2")["items"]] == ["conv_2"]
+
+
+def test_list_conversations_orders_by_last_activity_desc():
+    repo, s = _repo()
+    repo.record_exchange("conv_1", "s_1", "q1", "a1", [])
+    repo.record_exchange("conv_2", "s_1", "q2", "a2", [])
+    repo.record_exchange("conv_1", "s_1", "q3", "a3", [])  # conv_1 最后活跃
+    items = repo.list_conversations("s_1")["items"]
+    assert [c["conversationId"] for c in items] == ["conv_1", "conv_2"]
+
+
+def test_list_conversations_paginates():
+    repo, s = _repo()
+    for i in range(5):
+        repo.record_exchange(f"conv_{i}", "s_1", f"q{i}", f"a{i}", [])
+    page1 = repo.list_conversations("s_1", limit=2, offset=0)
+    page2 = repo.list_conversations("s_1", limit=2, offset=2)
+    page3 = repo.list_conversations("s_1", limit=2, offset=4)
+    assert page1["total"] == 5
+    assert [c["conversationId"] for c in page1["items"]] == ["conv_4", "conv_3"]
+    assert [c["conversationId"] for c in page2["items"]] == ["conv_2", "conv_1"]
+    assert [c["conversationId"] for c in page3["items"]] == ["conv_0"]
 
 
 def test_list_messages_returns_ordered():
     repo, s = _repo()
     repo.record_exchange("conv_1", "s_1", "q1", "a1", [{"chapterId": "c1"}])
     repo.record_exchange("conv_1", "s_1", "q2", "a2", [{"chapterId": "c2"}])
-    msgs = repo.list_messages("conv_1")
+    result = repo.list_messages("conv_1")
+    msgs = result["items"]
+    assert result["total"] == 4
     assert len(msgs) == 4
     assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
     assert [m["content"] for m in msgs] == ["q1", "a1", "q2", "a2"]
     assert msgs[0]["sources"] is None
     assert msgs[1]["sources"] == [{"chapterId": "c1"}]
+
+
+def test_list_messages_paginates_newest_first_window():
+    repo, s = _repo()
+    for i in range(5):
+        repo.record_exchange("conv_1", "s_1", f"q{i}", f"a{i}", [])
+    page1 = repo.list_messages("conv_1", limit=4, offset=0)
+    page2 = repo.list_messages("conv_1", limit=4, offset=4)
+    page3 = repo.list_messages("conv_1", limit=4, offset=8)
+    assert page1["total"] == 10
+    # offset=0 取最新 4 条（q3/a3/q4/a4），转正序返回
+    assert [m["content"] for m in page1["items"]] == ["q3", "a3", "q4", "a4"]
+    assert [m["content"] for m in page2["items"]] == ["q1", "a1", "q2", "a2"]
+    assert [m["content"] for m in page3["items"]] == ["q0", "a0"]

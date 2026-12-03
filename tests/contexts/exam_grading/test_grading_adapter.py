@@ -61,3 +61,21 @@ def test_grade_subjective_prompt_includes_question_content():
     a.grade(q, {"text": "..."})
     joined = " ".join(str(m) for m in spy.messages)
     assert "并发场景" in joined
+
+
+def test_grade_subjective_system_prompt_pins_score_scale():
+    spy = _SpyLLM('{"is_correct": true, "score": 0.8, "feedback": "ok"}')
+    a = GradingAdapter(_session(), spy)
+    q = Question("q5", "v1", "short_answer", {"stem": "s"}, {"points": ["闭包"]}, "exp")
+    a.grade(q, {"text": "..."})
+    system = spy.messages[0][0]["content"]
+    assert "score" in system
+    assert "0~1" in system
+
+
+def test_grade_subjective_clamps_score_to_unit():
+    llm = FakeLLMAdapter(responses=['{"is_correct": true, "score": 5, "feedback": "ok"}'])
+    a = GradingAdapter(_session(), llm)
+    q = Question("q6", "v1", "short_answer", {"stem": "s"}, {"points": ["a"]}, "exp")
+    r = a.grade(q, {"text": "..."})
+    assert r.score == 1.0

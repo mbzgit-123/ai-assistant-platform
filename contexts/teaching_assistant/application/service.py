@@ -80,11 +80,15 @@ class TeachingAssistantService:
         self._record(conversation_id, student_id, question, reply, sources)
         yield {"type": "done"}
 
-    def list_conversations(self, user_id: str | None) -> list[dict]:
-        return self._conversation_record.list_conversations(user_id)
+    def list_conversations(
+        self, user_id: str | None, limit: int = 10, offset: int = 0
+    ) -> dict:
+        return self._conversation_record.list_conversations(user_id, limit, offset)
 
-    def list_messages(self, conversation_id: str) -> list[dict]:
-        return self._conversation_record.list_messages(conversation_id)
+    def list_messages(
+        self, conversation_id: str, limit: int = 50, offset: int = 0
+    ) -> dict:
+        return self._conversation_record.list_messages(conversation_id, limit, offset)
 
     def _record(
         self,
