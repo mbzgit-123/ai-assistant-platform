@@ -114,13 +114,22 @@ self-hosted runner 跑在 B 服务器上，所以部署**不再需要 SSH**，�
           cd /opt/ai-assistant-platform
           git fetch origin master
           git reset --hard origin/master
-          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install -q -r requirements.txt
           .venv/bin/alembic upgrade head
           systemctl restart mbz-rag
-          sleep 3
-          curl -sf http://127.0.0.1:8000/health \
-            && echo "部署成功 ✅" \
-            || { systemctl --no-pager --lines=30 status mbz-rag; exit 1; }
+
+          # 等待服务就绪（后端加载模型需要时间，最多等 60 秒）
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health; then
+              echo "部署成功 ✅"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "健康检查超时（服务未就绪）"
+          systemctl --no-pager --lines=30 status mbz-rag
+          exit 1
 ```
 
 脚本逐条说明：
@@ -128,10 +137,12 @@ self-hosted runner 跑在 B 服务器上，所以部署**不再需要 SSH**，�
 | 命令 | 作用 |
 |---|---|
 | `git fetch origin master` + `git reset --hard origin/master` | 拉最新代码并强制覆盖本地（比 `git pull` 稳，见「坑 4」） |
-| `.venv/bin/pip install -r requirements.txt` | 更新依赖 |
-| `.venv/bin/alembic upgrade head` | 执行数据库迁移（**必须** `.venv/bin/alembic`，见「坑 5」） |
+| `.venv/bin/pip install -q -r requirements.txt` | 更新依赖，`-q` 静音（都装好时不刷屏，只装新包/报错才输出，见「坑 14」） |
+| `.venv/bin/alembic upgrade head` | 执行数据库迁移（**必须** `.venv/bin/alembic`，见「坑 5」；密码含 `%` 需转义，见「坑 12」；幂等，已最新则 no-op） |
 | `systemctl restart mbz-rag` | 重启后端服务 |
-| `curl /health` | 健康检查，失败则打印服务状态并退出 1 |
+| `for ... curl /health` 重试循环 | 每 2 秒试一次健康检查，最多 60 秒；后端加载模型需要几十秒，不能用固定 `sleep 3`（见「坑 13」） |
+
+> **为什么保留 `pip install` 和 `alembic upgrade head` 这两步**：它们都是「幂等 + 静默」的——依赖已装好就 no-op，迁移已最新就 no-op。但**不能删**，否则以后 `requirements.txt` 加新依赖、或新增迁移文件时，部署就不会自动装/自动迁移了。
 
 ### 4.3 第一版（SSH 直连，已废弃）
 
@@ -160,7 +171,7 @@ self-hosted runner 跑在 B 服务器上，所以部署**不再需要 SSH**，�
 ### 5.1 装 self-hosted runner（核心步骤）
 
 1. GitHub 仓库 → **Settings → Actions → Runners** → **New self-hosted runner** → 选 **Linux + x64**。
-2. 页面给两段命令，**在服务器上按顺序执行**：
+2. 页面给两段命令，**在服务器上按顺序执行**（注意 root 用户必须带 `RUNNER_ALLOW_RUNASROOT=1`，见「坑 10」）：
 
 ```bash
 # ① Download：建目录 + 下载 + 解压（版本号以页面为准）
@@ -169,26 +180,38 @@ curl -o actions-runner-linux-x64-2.XXX.0.tar.gz -L https://github.com/actions/ru
 tar xzf ./actions-runner-linux-x64-2.XXX.0.tar.gz
 
 # ② Configure：注册到仓库（token 以页面为准，有效期短，尽快用）
-./config.sh --url https://github.com/<用户名>/<仓库> --token <页面给的token>
+RUNNER_ALLOW_RUNASROOT="1" ./config.sh --url https://github.com/<用户名>/<仓库> --token <页面给的token>
 ```
 
 3. configure 时会问几个问题，**全部回车用默认**（runner name 用默认主机名，labels 保留默认 `self-hosted,Linux,X64`）。
 4. 装成常驻服务（否则关掉终端就停了）：
 
 ```bash
-./svc.sh install
-./svc.sh start
+RUNNER_ALLOW_RUNASROOT="1" ./svc.sh install
 ```
 
-5. 验证：
+5. **给 systemd 服务写环境变量**（关键，否则 start 会报 root 错）——`export` 只在当前 shell 有效，systemd 启动的新进程读不到，必须写进服务文件（服务名以 install 输出为准）：
 
 ```bash
+# 服务名形如 actions.runner.<owner>-<repo>.<hostname>.service
+mkdir -p /etc/systemd/system/actions.runner.<owner>-<repo>.<hostname>.service.d
+echo '[Service]' > /etc/systemd/system/actions.runner.<owner>-<repo>.<hostname>.service.d/override.conf
+echo 'Environment=RUNNER_ALLOW_RUNASROOT=1' >> /etc/systemd/system/actions.runner.<owner>-<repo>.<hostname>.service.d/override.conf
+systemctl daemon-reload
+```
+
+6. 启动 + 验证：
+
+```bash
+./svc.sh start
 ./svc.sh status       # 显示 active (running)
+journalctl -u actions.runner.<owner>-<repo>.<hostname>.service -n 20 --no-pager
+# 看到 √ Connected to GitHub + Listening for Jobs 即成功
 ```
 
 同时 GitHub 的 Runners 页面这台 runner 会变绿（**Idle**）。
 
-> ⚠️ **runner 用 root 跑**：本项目的部署脚本需要 `systemctl restart mbz-rag`（root 权限）。当前以 root 登录、用 `./svc.sh install` 安装，runner 即以 root 运行，可直接执行 systemctl。若改用普通用户跑 runner，需额外配置 sudo。
+> ⚠️ **runner 用 root 跑**：本项目部署脚本需要 `systemctl restart mbz-rag`（root 权限），所以用 root 跑 runner。root 跑需要**三处**都带 `RUNNER_ALLOW_RUNASROOT=1`：`config.sh`、`svc.sh install`、systemd 服务（override.conf）。若改用普通用户跑 runner，则要额外配 sudoers（更规范但更复杂，见「坑 10」）。
 
 ### 5.2 改 workflow
 
@@ -277,16 +300,76 @@ curl -s http://127.0.0.1:8000/health   # 返回正常 JSON
 - **原因**：GitHub 给的 `--token` 是**临时**的，有效期短。
 - **避坑提示**：从页面复制 token 后**尽快执行** configure；过期就回 Runners 页面重新生成。
 
+### 坑 10：config.sh / run.sh 禁止 root（`Must not run with sudo`）
+
+- **症状**：`./config.sh` 报 `Must not run with sudo`；`./run.sh` 报 `Must not run interactively with sudo`。
+- **原因**：runner 脚本硬编码检查 `id -u` = 0（root）就拒绝，条件是 `[ $user_id -eq 0 -a -z "$RUNNER_ALLOW_RUNASROOT" ]`——官方留了后门变量 `RUNNER_ALLOW_RUNASROOT`。
+- **关键判断**：`env -i` 清空所有环境变量后**依然报错**，说明是硬性禁止 root，不是 `SUDO_USER` 残留。别去 `unset SUDO_USER` 白折腾。
+- **解决**：设 `RUNNER_ALLOW_RUNASROOT="1"`。root 跑 runner 要**三处**都带：① `RUNNER_ALLOW_RUNASROOT="1" ./config.sh ...`；② `RUNNER_ALLOW_RUNASROOT="1" ./svc.sh install`；③ systemd 服务写 `Environment=RUNNER_ALLOW_RUNASROOT=1`（因为 systemd 启动的新进程读不到 shell 的 `export`）。
+- **避坑提示**：先 `grep -n "Must not run" config.sh` 看检查代码，确认是 `RUNNER_ALLOW_RUNASROOT` 控制后，直接加变量即可，不用改脚本。
+
+### 坑 11：FinalShell 粘贴 heredoc / 长命令被拆行
+
+- **症状 1**：heredoc（`cat > file <<'EOF'`）回车后不结束，一直卡在 `>` 提示符。
+  - **原因**：复制代码块时带了前导空格，`EOF` 前面有空格就不被识别为结束标记。
+  - **解决**：改用 `echo '...' > file` 逐行写，避免 heredoc。
+- **症状 2**：长命令（`mkdir ... && echo ... && systemctl ...`）粘贴后报 `syntax error near unexpected token` 或 `Permission denied`。
+  - **原因**：长命令被 FinalShell 折行拆断，bash 当成多条独立命令。
+  - **解决**：把命令拆成短的、逐条执行；用变量（如 `SVC=xxx.service`）缩短路径。
+- **避坑提示**：给服务器的命令尽量短、避免 heredoc、一条一条单独复制粘贴；长路径用变量代替。
+
+### 坑 12：alembic 数据库密码含 `%` 导致插值报错
+
+- **症状**：CD 里 `.venv/bin/alembic upgrade head` 报 `ValueError: invalid interpolation syntax in '...' at position 24`。
+- **原因**：`DATABASE_URL` 密码含 `%`（或含 `@`/`#` 被 URL 编码成 `%xx`）。alembic 用 `configparser` 存 URL，`%` 被当插值语法（`%(name)s`），孤立 `%` 就报错。FastAPI 应用本身连数据库**不受影响**（SQLAlchemy 直接解析 URL），只有 alembic 这步炸。
+- **解决**：`alembic/env.py` 里把 `%` 转义成 `%%`：
+  ```python
+  config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+  ```
+  configparser 读取时会把 `%%` 自动还原成 `%`，URL 正确。
+- **避坑提示**：数据库密码含 `@` 时，在 URL 里必须写成 `%40`（否则 `user:pass@host` 的 `@` 被当成分隔符）；含 `%` 时 env.py 要转义。
+
+### 坑 13：`sleep 3` 太短，后端加载模型未就绪，健康检查失败
+
+- **症状**：CD 里服务已 `active (running)`，但 `curl /health` 失败，触发 `systemctl status` 打印 + exit 1。
+- **原因**：后端启动要加载 Milvus + BGE-M3 + torch（几十秒），`sleep 3` 时服务还在初始化，`/health` 没就绪。
+- **判断**：看 `systemctl status` 里 `Memory` 才 100~200MB（模型没加载完）、`Tasks` 少、`3s ago`，都是「还没 ready」的信号。
+- **解决**：健康检查改成**重试循环**（每 2 秒试一次，最多 60 秒），不用固定 `sleep 3` 后单次 curl。
+- **避坑提示**：重依赖（模型）服务部署后，健康检查一律用重试，别用固定 sleep。
+
+### 坑 14：`pip install` 刷屏
+
+- **症状**：CD 日志刷一屏 `Requirement already satisfied: ...`。
+- **原因**：`pip install -r requirements.txt` 默认逐条打印检查结果。
+- **解决**：加 `-q` 静音：`pip install -q -r requirements.txt`（都装好时几乎静默，只装新包/报错才输出）。
+- **避坑提示**：可以加 `-q`，但**别删掉 pip install 这步**——以后 `requirements.txt` 加新依赖时靠它自动装。
+
+### 坑 15：部署后 CPU 持续高负载（待排查）
+
+- **现象**：CI/CD 部署成功后，服务器 CPU 持续 90%+，与之前（10% 以内）不同。
+- **排查命令**：
+  ```bash
+  top -bn1 | head -20              # 看哪个进程占 CPU
+  ps aux --sort=-%cpu | head -10   # 按 CPU 排序找元凶
+  ```
+- **可能方向**（未定论，需用上面的命令确认）：
+  1. 后端服务加载/推理模型（BGE-M3 embedding、Milvus 检索）导致的 CPU 密集——观察是否加载完回落。
+  2. self-hosted runner 进程异常（.NET 空转）。
+  3. 其他进程。
+- **避坑提示**：部署完别只看「服务起来了」，还要 `top` 扫一眼 CPU/内存是否正常，异常高就定位到具体进程再处理。
+
 ---
 
-## 七、self-hosted runner 资源占用（放心用）
+## 七、self-hosted runner 资源占用（实测）
 
 | 状态 | CPU | 内存 | 网络 |
 |---|---|---|---|
-| 空闲（99% 时间） | <1% | 约 100~300MB | 每 ~50 秒一个空请求 |
+| 空闲（99% 时间） | <1% | 实测约 53MB | 每 ~50 秒一个空请求 |
 | 有任务（push 后几十秒） | 跑部署命令本身 | 任务占用 | 正常 |
 
-测试（CI）用美国免费机器跑，**不占服务器资源**；服务器上的 runner 只负责 CD 的轻量部署命令（git fetch / pip install / 重启服务），不装 torch、不跑测试。
+- **实测**：runner 常驻内存 **53.3MB**（`systemctl status` 里 `Memory` 字段），比预估的 100~300MB 还省。
+- 测试（CI）用美国免费机器跑，**不占服务器资源**；服务器上的 runner 只负责 CD 的轻量部署命令（git fetch / pip install / 重启服务），不装 torch、不跑测试。
+- **注意**：**后端服务**（`mbz-rag`）加载模型时内存会涨到 GB 级、CPU 短期升高——这是后端本身的开销，与 runner 无关（相关排查见「坑 15」）。
 
 ---
 
@@ -302,3 +385,22 @@ journalctl -u actions.runner.* -f   # 看 runner 日志（root 跑时服务名�
 ```
 
 GitHub 侧：Settings → Actions → Runners 页面可查看/下线 runner。
+
+---
+
+## 九、最终状态（2026-12-03 已跑通）
+
+- **CI（测试）✅**：push / PR 触发，美国免费机器跑 pytest（跳过 2 个 RAG 集成测试）。
+- **CD（部署）✅**：CI 通过后，服务器 runner 本地执行 `git fetch → pip install -q → alembic upgrade → 重启 mbz-rag → 健康检查重试`，最终输出「部署成功 ✅」。
+- **复核**：`systemctl status mbz-rag` 显示 `active (running)`；`curl http://127.0.0.1:8000/health` 返回 200。
+
+首次跑通的日志特征（供日后比对）：
+
+```text
+INFO  [alembic.runtime.migration] Context impl MySQLImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+...（服务重启）
+INFO:  Application startup complete.
+INFO:  127.0.0.1:xxxxx - "GET /health HTTP/1.1" 200 OK
+部署成功 ✅
+```
