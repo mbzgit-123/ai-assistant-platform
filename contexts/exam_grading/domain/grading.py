@@ -25,8 +25,3 @@ def rubric_hits(reference_answer: dict, answer_text: str) -> int:
     """统计参考答案要点在作答文本中命中的条数（确定性 rubric 校验）。"""
     points = reference_answer.get("points", [])
     return sum(1 for p in points if p and p in answer_text)
-
-
-# 增加了一个函数
-def test_grade_multi_choice():
-    print(grade_multi_choice({"selected": [1, 2]}, {"correct": [1, 2]}))
