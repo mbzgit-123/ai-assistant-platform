@@ -99,6 +99,33 @@ def test_list_conversations_paginates():
     assert [c["conversationId"] for c in page3["items"]] == ["conv_0"]
 
 
+def test_delete_conversation_removes_owned_rows():
+    repo, s = _repo()
+    repo.record_exchange("conv_1", "s_1", "q1", "a1", [])
+    repo.record_exchange("conv_2", "s_1", "q2", "a2", [])
+    deleted = repo.delete_conversation("conv_1", "s_1")
+    assert deleted == 2
+    remaining = list(s.execute(select(ConversationMessage)).scalars().all())
+    assert {r.conversation_id for r in remaining} == {"conv_2"}
+
+
+def test_delete_conversation_scopes_by_user():
+    repo, s = _repo()
+    repo.record_exchange("conv_1", "s_1", "q1", "a1", [])
+    # 同一 conversation_id 属于他人（或 source 不同）不应被删除
+    repo.record_exchange("conv_1", "s_2", "q2", "a2", [])
+    deleted = repo.delete_conversation("conv_1", "s_1")
+    assert deleted == 2
+    remaining = list(s.execute(select(ConversationMessage)).scalars().all())
+    assert len(remaining) == 2
+    assert all(r.user_id == "s_2" for r in remaining)
+
+
+def test_delete_conversation_missing_returns_zero():
+    repo, _ = _repo()
+    assert repo.delete_conversation("conv_nope", "s_1") == 0
+
+
 def test_list_messages_returns_ordered():
     repo, s = _repo()
     repo.record_exchange("conv_1", "s_1", "q1", "a1", [{"chapterId": "c1"}])

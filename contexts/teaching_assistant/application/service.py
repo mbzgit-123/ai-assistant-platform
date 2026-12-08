@@ -90,6 +90,10 @@ class TeachingAssistantService:
     ) -> dict:
         return self._conversation_record.list_messages(conversation_id, limit, offset)
 
+    def delete_conversation(self, conversation_id: str, user_id: str | None) -> dict:
+        deleted = self._conversation_record.delete_conversation(conversation_id, user_id)
+        return {"deleted": deleted}
+
     def _record(
         self,
         conversation_id: str,

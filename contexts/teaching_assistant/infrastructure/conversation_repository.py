@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.orm import Session
 
 from shared.infrastructure.db.models.business import ConversationMessage
@@ -108,6 +108,17 @@ class ConversationRepository:
                 }
             )
         return {"items": items, "total": total}
+
+    def delete_conversation(self, conversation_id: str, user_id: str | None) -> int:
+        """删除某个会话的全部消息（按会话 + 用户 + 来源三重限定，防止越权删他人会话）。"""
+        stmt = delete(ConversationMessage).where(
+            ConversationMessage.conversation_id == conversation_id,
+            ConversationMessage.user_id == user_id,
+            ConversationMessage.source == "teaching",
+        )
+        result = self._session.execute(stmt)
+        self._session.commit()
+        return result.rowcount
 
     def list_messages(
         self, conversation_id: str, limit: int = 50, offset: int = 0

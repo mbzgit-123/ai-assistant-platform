@@ -53,3 +53,12 @@ async def list_messages(
     service: TeachingAssistantService = Depends(get_teaching_assistant_service),
 ):
     return ok(data=service.list_messages(conversationId, limit, offset), trace_id=get_trace_id())
+
+
+@router.delete("/conversations/{conversationId}")
+async def delete_conversation(
+    conversationId: str,
+    userId: str = Query(...),
+    service: TeachingAssistantService = Depends(get_teaching_assistant_service),
+):
+    return ok(data=service.delete_conversation(conversationId, userId), trace_id=get_trace_id())

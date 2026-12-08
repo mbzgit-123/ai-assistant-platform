@@ -138,3 +138,17 @@ def test_teaching_messages_endpoint():
     assert msgs[0]["content"] == "什么是循环结构"
     assert msgs[1]["content"] == "循环结构讲解"
     assert msgs[1]["sources"][0]["chapterId"] == "第2章"
+
+
+def test_teaching_delete_conversation_endpoint():
+    c = _client()
+    resp = c.post("/api/v1/teaching/ask", json={"question": "什么是循环结构", "studentId": "s_1"})
+    conv_id = resp.json()["data"]["conversationId"]
+    r = c.delete(f"/api/v1/teaching/conversations/{conv_id}", params={"userId": "s_1"})
+    assert r.status_code == 200
+    assert r.json()["data"]["deleted"] == 2
+    # 删除后会话列表与消息列表均为空
+    convs = c.get("/api/v1/teaching/conversations", params={"userId": "s_1"}).json()["data"]
+    assert convs["total"] == 0
+    msgs = c.get(f"/api/v1/teaching/conversations/{conv_id}").json()["data"]
+    assert msgs["total"] == 0

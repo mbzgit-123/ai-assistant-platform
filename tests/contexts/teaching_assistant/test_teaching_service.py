@@ -23,6 +23,7 @@ class _RecordingRecord:
         self.exchanges = []
         self.conversations = []
         self.messages = []
+        self.deleted = None
 
     def record_exchange(self, conversation_id, user_id, question, reply, sources):
         self.exchanges.append(
@@ -40,6 +41,10 @@ class _RecordingRecord:
 
     def list_messages(self, conversation_id, limit=50, offset=0):
         return self.messages
+
+    def delete_conversation(self, conversation_id, user_id):
+        self.deleted = (conversation_id, user_id)
+        return 2
 
 
 def _hit(chunk_id, text, score, chapter="第2章 控制流程", heading="第2章 控制流程 > 2.1 变量"):
@@ -212,3 +217,9 @@ def test_list_messages_delegates():
         "items": [{"role": "user", "content": "q"}],
         "total": 1,
     }
+
+
+def test_delete_conversation_delegates():
+    svc, rec, _ = _service()
+    assert svc.delete_conversation("conv_1", "s_1") == {"deleted": 2}
+    assert rec.deleted == ("conv_1", "s_1")
