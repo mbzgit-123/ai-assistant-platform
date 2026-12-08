@@ -10,7 +10,7 @@ pytest.importorskip("torch")
 pytest.importorskip("langchain_milvus")
 pytest.importorskip("langchain_huggingface")
 
-from contexts.sales_assistant.infrastructure.embeddings import create_embeddings
+from shared.infrastructure.embeddings import create_embeddings
 from contexts.sales_assistant.infrastructure.knowledge_base import (
     DATA_DIR,
     MilvusKnowledgeBase,

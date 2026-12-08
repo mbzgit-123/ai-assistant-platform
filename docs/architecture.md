@@ -7,7 +7,7 @@
 
 平台是一个**后端 AI 智能体中台**，覆盖「售前获客 → 课程匹配 → 课后答疑 → 自主练习 → 学情分析」全链路。采用 **DDD（限界上下文）+ 端口与适配器（Ports & Adapters）** 架构，模块化单体起步，通过接口隔离，某个上下文负载或团队需要时再拆微服务。
 
-**技术栈**：Python 3.13 / FastAPI / SQLAlchemy 2.x / Pydantic v2 / DeepSeek（可注入 Mock）/ SQLite（默认，可切 MySQL）。
+**技术栈**：Python 3.13 / FastAPI / SQLAlchemy 2.x / Pydantic v2 / DeepSeek（可注入 Mock）/ SQLite（默认，可切 MySQL） 
 
 ## 2. 分层架构
 

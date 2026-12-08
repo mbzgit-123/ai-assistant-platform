@@ -158,7 +158,7 @@ def build_knowledge_base(
 
     # 延迟导入：仅在未传入 embedding 时才加载模型，减少脚本启动依赖
     if embedding is None:
-        from contexts.sales_assistant.infrastructure.embeddings import create_embeddings
+        from shared.infrastructure.embeddings import create_embeddings
 
         # 这里取得的是向量模型的实例对象
         embedding = create_embeddings()

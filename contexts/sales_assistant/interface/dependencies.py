@@ -37,7 +37,7 @@ def _get_kb(settings: Settings):
         with _kb_lock:
             if _kb is None:
                 try:
-                    from contexts.sales_assistant.infrastructure.embeddings import create_embeddings
+                    from shared.infrastructure.embeddings import create_embeddings
                     from contexts.sales_assistant.infrastructure.knowledge_base import (
                         MilvusKnowledgeBase,
                         default_milvus_uri,

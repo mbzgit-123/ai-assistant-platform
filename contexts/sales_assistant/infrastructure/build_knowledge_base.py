@@ -4,7 +4,7 @@
     python -m contexts.sales_assistant.infrastructure.build_knowledge_base
 """
 
-from contexts.sales_assistant.infrastructure.embeddings import create_embeddings
+from shared.infrastructure.embeddings import create_embeddings
 from contexts.sales_assistant.infrastructure.knowledge_base import (
     build_knowledge_base,
     default_milvus_uri,
