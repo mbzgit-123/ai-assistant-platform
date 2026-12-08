@@ -12,7 +12,7 @@ def test_get_retrieval_is_lazy_singleton():
             calls.append((uri, embedding, retrieval_mode, top_k))
 
     with patch.object(deps, "MilvusKnowledgeBase", _FakeKB), patch.object(
-        deps, "create_embeddings", lambda model: "emb"
+        deps, "get_embeddings", lambda settings: "emb"
     ):
         a = deps._get_retrieval()
         b = deps._get_retrieval()

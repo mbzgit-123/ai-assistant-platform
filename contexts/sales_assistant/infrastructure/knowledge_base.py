@@ -130,7 +130,7 @@ def build_knowledge_base(
     Args:
         data_dir: Markdown 数据目录，默认 DATA_DIR。
         uri: Milvus 连接地址；None 时用 default_milvus_uri()。
-        embedding: 嵌入模型；None 时延迟导入 create_embeddings() 创建，
+        embedding: 嵌入模型；None 时延迟导入 get_embeddings() 创建，
             避免建库脚本在未装模型时 import 失败。
         drop_old: 是否先删除同名旧集合（重建场景为 True）。
     Raises:
@@ -158,10 +158,11 @@ def build_knowledge_base(
 
     # 延迟导入：仅在未传入 embedding 时才加载模型，减少脚本启动依赖
     if embedding is None:
-        from shared.infrastructure.embeddings import create_embeddings
+        from shared.infrastructure.config import get_settings
+        from shared.infrastructure.embeddings import get_embeddings
 
         # 这里取得的是向量模型的实例对象
-        embedding = create_embeddings()
+        embedding = get_embeddings(get_settings())
 
     Milvus.from_documents(
         documents=faq_documents,

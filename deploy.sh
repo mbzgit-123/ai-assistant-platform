@@ -37,6 +37,10 @@ DEEPSEEK_API_KEY="${DEEPSEEK_API_KEY:-}"
 DEEPSEEK_BASE_URL="https://api.deepseek.com/v1"
 DEEPSEEK_MODEL="deepseek-chat"
 
+# DashScope（阿里在线向量，默认 embedding provider）
+DASHSCOPE_API_KEY="${DASHSCOPE_API_KEY:-}"
+DASHSCOPE_EMBEDDING_MODEL="text-embedding-v4"
+
 # torch（CPU 版）
 TORCH_VERSION="2.11.0"
 TORCH_INDEX="https://download.pytorch.org/whl/cpu"
@@ -104,6 +108,11 @@ if [ -z "$DEEPSEEK_API_KEY" ]; then
 fi
 [ -n "$DEEPSEEK_API_KEY" ] || die "DeepSeek API Key 不能为空"
 
+if [ -z "$DASHSCOPE_API_KEY" ]; then
+  read -rsp "请输入阿里 DashScope API Key（输入不回显）：" DASHSCOPE_API_KEY; echo
+fi
+[ -n "$DASHSCOPE_API_KEY" ] || die "DashScope API Key 不能为空"
+
 if [ -z "$MYSQL_PASSWORD" ]; then
   read -rsp "请输入 MySQL 业务库密码（输入不回显）：" MYSQL_PASSWORD; echo
 fi
@@ -114,6 +123,9 @@ LLM_PROVIDER=deepseek
 DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY
 DEEPSEEK_BASE_URL=$DEEPSEEK_BASE_URL
 DEEPSEEK_MODEL=$DEEPSEEK_MODEL
+EMBEDDING_PROVIDER=dashscope
+DASHSCOPE_API_KEY=$DASHSCOPE_API_KEY
+DASHSCOPE_EMBEDDING_MODEL=$DASHSCOPE_EMBEDDING_MODEL
 DATABASE_URL=mysql+pymysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:3306/$MYSQL_DB?charset=utf8mb4
 EOF
 chmod 600 .env

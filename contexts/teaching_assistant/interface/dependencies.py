@@ -9,7 +9,7 @@ from contexts.teaching_assistant.infrastructure.knowledge_base import (
 )
 from shared.infrastructure.config import get_settings
 from shared.infrastructure.db.session import get_session
-from shared.infrastructure.embeddings import create_embeddings
+from shared.infrastructure.embeddings import get_embeddings
 from shared.infrastructure.llm.factory import get_llm
 
 _retrieval: MilvusKnowledgeBase | None = None
@@ -22,7 +22,7 @@ def _get_retrieval() -> MilvusKnowledgeBase:
         settings = get_settings()
         _retrieval = MilvusKnowledgeBase(
             uri=default_milvus_uri(),
-            embedding=create_embeddings(settings.embedding_model),
+            embedding=get_embeddings(settings),
             retrieval_mode=settings.retrieval_mode,
             top_k=5,
         )

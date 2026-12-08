@@ -10,14 +10,14 @@ from contexts.teaching_assistant.infrastructure.knowledge_base import (
     default_milvus_uri,
 )
 from shared.infrastructure.config import get_settings
-from shared.infrastructure.embeddings import create_embeddings
+from shared.infrastructure.embeddings import get_embeddings
 
 
 def main() -> None:
     settings = get_settings()
     build_knowledge_base(
         uri=default_milvus_uri(),
-        embedding=create_embeddings(settings.embedding_model),
+        embedding=get_embeddings(settings),
     )
 
 
