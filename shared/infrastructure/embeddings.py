@@ -71,6 +71,9 @@ def _create_dashscope_embeddings(settings: "Settings"):
                     model=settings.dashscope_embedding_model,
                     api_key=settings.dashscope_api_key,
                     base_url=settings.dashscope_base_url,
+                    # DashScope OpenAI 兼容接口单请求最多 10 条文本（text-embedding-v4 硬限制），
+                    # langchain 默认 chunk_size=1000 会把全部 FAQ/切片一次发过去 → 400 InvalidParameter
+                    chunk_size=10,
                 )
     return _dashscope_embeddings
 
