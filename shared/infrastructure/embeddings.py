@@ -71,6 +71,10 @@ def _create_dashscope_embeddings(settings: "Settings"):
                     model=settings.dashscope_embedding_model,
                     api_key=settings.dashscope_api_key,
                     base_url=settings.dashscope_base_url,
+                    # 关键：langchain 默认 check_embedding_ctx_length=True 会把文本 tokenize 成
+                    # 整数 ID 数组再发给 API（input=[[101,234,...], ...]），DashScope 兼容接口只接受
+                    # str / list[str]，会报 "contents is neither str nor list of str"。关掉后直接发原始字符串。
+                    check_embedding_ctx_length=False,
                     # DashScope OpenAI 兼容接口单请求最多 10 条文本（text-embedding-v4 硬限制），
                     # langchain 默认 chunk_size=1000 会把全部 FAQ/切片一次发过去 → 400 InvalidParameter
                     chunk_size=10,
