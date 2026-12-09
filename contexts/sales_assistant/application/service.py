@@ -53,11 +53,40 @@ _VALID_INTENTS = {
 
 # 意图识别用的系统提示词：要求 LLM 只输出指定结构的 JSON
 _INTENT_SYSTEM_PROMPT = (
-    "你是教育平台的销售顾问助手。请根据用户消息判断意图，仅输出 JSON，不要输出其他内容。"
+    "你是教育平台的销售顾问助手。请根据用户消息判断意图，仅输出 JSON，不要输出其他内容。\n"
+    "意图取值与判定标准：\n"
+    "- direction_guide：用户想了解或选择学习方向/岗位（如「想学编程」「学什么好」）；\n"
+    "- course_intro：用户想了解平台有哪些课程、让你介绍或推荐课程（如「介绍一下课程」「有哪些课程」「推荐课程」）；\n"
+    "- enrollment_faq：报名、缴费、入学流程、服务时长等报名相关咨询；\n"
+    "- study_faq：学习方式、周期、就业、证书等学习相关咨询；\n"
+    "- lead_capture：用户主动留下联系方式或明确表示想报名留资。\n"
     'JSON 格式：{"intent": "<direction_guide|course_intro|enrollment_faq|study_faq|lead_capture>", '
     '"direction": "<用户想学的方向，如 人工智能/前端开发/后端开发/数据库开发，无则空字符串>", '
     '"position": "<方向下的子分类，如 大模型算法开发岗/JavaScript，无则空字符串>"}'
 )
+
+# 课程介绍类表述的确定性关键词：命中即纠正为 course_intro，避免被 LLM 误判为 FAQ。
+_COURSE_INTRO_PHRASES = (
+    "课程介绍",
+    "介绍课程",
+    "有哪些课程",
+    "有什么课程",
+    "什么课程",
+    "课程有哪些",
+    "推荐课程",
+    "课程推荐",
+)
+
+
+def _is_course_intro_utterance(text: str | None) -> bool:
+    """判断消息是否在询问「介绍/推荐课程」，用于纠正 LLM 对 FAQ 意图的误判。"""
+    if not text or not isinstance(text, str):
+        return False
+    t = text.strip().lower()
+    if any(p in t for p in _COURSE_INTRO_PHRASES):
+        return True
+    # 覆盖「介绍一下课程」「介绍下课程」这类中间被语气词隔开的表述
+    return ("介绍" in t) and ("课程" in t)
 
 # 联系方式提取用的系统提示词：要求 LLM 只输出指定结构的 JSON
 _CONTACT_SYSTEM_PROMPT = (
@@ -335,6 +364,9 @@ class SalesChatService:
         intent = data.get("intent")
         if intent not in _VALID_INTENTS:
             intent = "direction_guide"
+        # 纠正：课程介绍类表述被 LLM 误判为 FAQ 时，拉回 course_intro 以走课程目录查询
+        if intent in ("enrollment_faq", "study_faq") and _is_course_intro_utterance(message):
+            intent = "course_intro"
         return {
             "intent": intent,
             "direction": data.get("direction"),

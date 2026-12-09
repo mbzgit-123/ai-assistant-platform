@@ -201,6 +201,31 @@ def test_chat_bad_json_falls_back_to_guide():
     assert "人工智能" in r["reply"]
 
 
+def test_chat_course_intro_utterance_corrected_from_study_faq():
+    # LLM 把「介绍一下课程」误判为 study_faq，应纠正为 course_intro 走方向引导
+    svc = _service(['{"intent": "study_faq", "direction": "", "position": ""}'])
+    r = svc.chat(None, "介绍一下课程", "web")
+    assert "人工智能" in r["reply"]
+    assert "前端开发" in r["reply"]
+    assert r["courses"] == []
+
+
+def test_chat_course_intro_utterance_corrected_from_enrollment_faq():
+    # LLM 把「有哪些课程」误判为 enrollment_faq，同样应纠正为 course_intro
+    svc = _service(['{"intent": "enrollment_faq", "direction": "", "position": ""}'])
+    r = svc.chat(None, "有哪些课程", "web")
+    assert "人工智能" in r["reply"]
+    assert r["courses"] == []
+
+
+def test_chat_faq_utterance_with_course_word_not_corrected():
+    # 含「课程」但不是课程介绍类的 FAQ 表述，不应被纠正，仍走 FAQ
+    svc = _service(['{"intent": "study_faq", "direction": "", "position": ""}'])
+    r = svc.chat(None, "课程的学费是多少", "web")
+    assert r["reply"] == FAQ_NO_MATCH_REPLY
+    assert r["courses"] == []
+
+
 # ---------- FAQ ----------
 
 def test_chat_faq_hit_grounded():
