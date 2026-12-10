@@ -1,3 +1,10 @@
+"""销售助手的依赖装配（组合根）。
+
+把 application 层 `SalesChatService` 所需的全部适配器（LLM、内存、仓储、VIP 上报、
+知识库、课程目录）按依赖注入方式组装，供 FastAPI `Depends` 使用。
+知识库与课程目录作为进程级单例懒加载，避免每次请求重建重资源。
+"""
+
 import threading
 
 from fastapi import Depends
@@ -32,6 +39,7 @@ _kb_lock = threading.Lock()
 
 
 def _get_kb(settings: Settings):
+    """懒加载并缓存 Milvus 知识库单例；加载失败则降级为空知识库（FAQ 走无命中兜底）。"""
     global _kb
     if _kb is None:
         with _kb_lock:
@@ -65,6 +73,7 @@ _catalog_lock = threading.Lock()
 
 
 def _get_catalog(settings: Settings):
+    """懒加载并缓存课程目录客户端单例（其内部分类树只拉取一次）。"""
     global _catalog
     if _catalog is None:
         with _catalog_lock:
@@ -76,6 +85,7 @@ def _get_catalog(settings: Settings):
 
 
 def get_sales_chat_service(session: Session = Depends(get_session)) -> SalesChatService:
+    """构造销售对话服务：每个请求一个新的 DB session（仓储），其余依赖复用进程级单例。"""
     settings = get_settings()
     llm = get_llm(settings)
     return SalesChatService(

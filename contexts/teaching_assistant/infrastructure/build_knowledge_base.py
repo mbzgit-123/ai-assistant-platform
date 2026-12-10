@@ -14,6 +14,7 @@ from shared.infrastructure.embeddings import get_embeddings
 
 
 def main() -> None:
+    """读取配置并调用 `build_knowledge_base` 重建课程切片知识库（Milvus）。"""
     settings = get_settings()
     build_knowledge_base(
         uri=default_milvus_uri(),

@@ -13,6 +13,7 @@ from shared.infrastructure.config import get_settings
 
 
 def main() -> None:
+    """读取配置并调用 `build_knowledge_base` 重建销售 FAQ 知识库（Milvus）。"""
     settings = get_settings()
     build_knowledge_base(
         uri=settings.milvus_uri or default_milvus_uri(),

@@ -1,3 +1,10 @@
+"""智能助教会话记录仓储（实现 `ConversationRecordPort`）。
+
+负责 `conversation_message` 表的读写：一轮问答落两条（user + assistant）、
+会话/消息的分页查询、以及按会话删除。所有查询均限定 `source == "teaching"`，
+与会话 id / 用户 id 三重校验，避免跨租户越权。
+"""
+
 import uuid
 
 from sqlalchemy import and_, delete, func, select
@@ -7,6 +14,8 @@ from shared.infrastructure.db.models.business import ConversationMessage
 
 
 class ConversationRepository:
+    """会话消息持久化仓储：绑定一个 SQLAlchemy Session。"""
+
     def __init__(self, session: Session):
         self._session = session
 
@@ -18,6 +27,7 @@ class ConversationRepository:
         reply: str,
         sources: list[dict],
     ) -> None:
+        """记录一轮问答：用户问题 + 助手回复各一条，内部 commit。"""
         self._session.add(
             ConversationMessage(
                 message_id="msg_" + uuid.uuid4().hex[:12],
@@ -45,6 +55,7 @@ class ConversationRepository:
     def list_conversations(
         self, user_id: str | None, limit: int = 10, offset: int = 0
     ) -> dict:
+        """分页返回会话列表：按每会话最后消息时间倒序，附标题/最后消息/条数/更新时间。"""
         base = and_(
             ConversationMessage.source == "teaching",
             ConversationMessage.user_id == user_id,
@@ -123,6 +134,7 @@ class ConversationRepository:
     def list_messages(
         self, conversation_id: str, limit: int = 50, offset: int = 0
     ) -> dict:
+        """分页返回某个会话的消息：倒序取最新一页后转正序，支持「加载更早」滚动。"""
         base = ConversationMessage.conversation_id == conversation_id
         total = self._session.execute(
             select(func.count(ConversationMessage.id)).where(base)

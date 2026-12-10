@@ -1,3 +1,5 @@
+"""一次性切片脚本：把课程 markdown 文档切块后写为 JSONL，供建库脚本消费。"""
+
 import argparse
 import json
 from pathlib import Path
@@ -6,6 +8,7 @@ from contexts.teaching_assistant.domain.chunks import chunk_markdown_file
 
 
 def main() -> None:
+    """遍历 `--input` 目录下所有 `.md`，逐文档切块并追加写入 `--output` JSONL。"""
     parser = argparse.ArgumentParser(description="读 data/docs/*.md 切片并写 JSONL")
     parser.add_argument(
         "--input",

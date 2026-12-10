@@ -1,3 +1,9 @@
+"""FastAPI 应用装配入口（组合根）。
+
+创建应用实例，挂载 CORS 与 TraceId 中间件、注册全局异常处理器、
+并汇总各上下文的路由。生产以 `api.main:app` 作为 uvicorn/systemd 入口。
+"""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,6 +18,7 @@ from shared.infrastructure.observability.tracing import TraceIdMiddleware
 
 
 def create_app() -> FastAPI:
+    """构建并返回配置好的 FastAPI 应用（中间件 + 异常处理 + 全部路由）。"""
     configure_logging()
     app = FastAPI()
     app.add_middleware(

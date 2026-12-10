@@ -1,3 +1,9 @@
+"""自主练习的持久化仓储。
+
+管理练习闭环的三张表：练习会话（PracticeSession）、题目（PracticeQuestion）、
+答题（PracticeAnswer）。既支持读已学视频、查历史题目，也支持出题/批改结果的落库。
+"""
+
 import uuid
 
 from sqlalchemy import func, select
@@ -14,10 +20,13 @@ from shared.infrastructure.db.models.sync_cache import StudentVideoProgress, Vid
 
 
 class PracticeRepository:
+    """练习数据仓储：绑定一个 SQLAlchemy Session。"""
+
     def __init__(self, session: Session):
         self._session = session
 
     def list_completed_videos(self, student_id: str, chapter_id: str) -> list[dict]:
+        """某学生在某章节下已完成的视频（用于「从已学视频出题」）。"""
         stmt = (
             select(Video)
             .join(StudentVideoProgress, StudentVideoProgress.video_id == Video.video_id)
@@ -34,6 +43,7 @@ class PracticeRepository:
         ]
 
     def get_video_durations(self, video_ids: list[str]) -> dict[str, int]:
+        """批量查视频时长（秒），供「按时长规划题量」使用。"""
         if not video_ids:
             return {}
         stmt = select(Video).where(Video.video_id.in_(video_ids))
@@ -41,6 +51,7 @@ class PracticeRepository:
         return {v.video_id: v.duration_seconds for v in videos if v.duration_seconds is not None}
 
     def find_questions_by_video(self, video_id: str) -> list[Question]:
+        """按视频查历史 active 题目（复用旧题，避免重复出题）。"""
         stmt = select(PracticeQuestion).where(
             PracticeQuestion.video_id == video_id,
             PracticeQuestion.status == "active",
@@ -57,6 +68,7 @@ class PracticeRepository:
         course_title: str | None = None,
         session_type: str = "practice",
     ) -> None:
+        """新建一条练习会话（状态 `in_progress`），`session_type` 区分练习/章节考试。"""
         self._session.add(
             PracticeSession(
                 practice_id=practice_id,
@@ -71,6 +83,7 @@ class PracticeRepository:
         self._session.commit()
 
     def count_today_sessions(self, student_id: str, session_type: str) -> int:
+        """统计某个类型今日（中国时区自然日）已开始的会话数，用于每日限额。"""
         stmt = (
             select(func.count())
             .select_from(PracticeSession)
@@ -83,6 +96,7 @@ class PracticeRepository:
         return self._session.scalar(stmt) or 0
 
     def save_questions(self, practice_id: str, questions: list[Question]) -> None:
+        """批量落库题目（出题结果 → PracticeQuestion）。"""
         for q in questions:
             self._session.add(
                 PracticeQuestion(
@@ -104,6 +118,7 @@ class PracticeRepository:
         student_id: str | None,
         answers: list[tuple[Question, dict, GradeResult]],
     ) -> None:
+        """批量落库答题结果（题目 + 学生作答 + 判分，按顺序保留 order_index）。"""
         for idx, (question, answer_content, grade) in enumerate(answers):
             self._session.add(
                 PracticeAnswer(
@@ -121,16 +136,19 @@ class PracticeRepository:
         self._session.commit()
 
     def get_question(self, question_id: str) -> Question | None:
+        """按 id 取单题，映射为领域 `Question`；不存在返回 None。"""
         row = self._session.get(PracticeQuestion, question_id)
         if row is None:
             return None
         return self._to_question(row)
 
     def get_session_student_id(self, practice_id: str) -> str | None:
+        """取练习会话归属的学生 id（用于提交/批改时的归属校验）。"""
         session = self._session.get(PracticeSession, practice_id)
         return session.student_id if session else None
 
     def mark_session_submitted(self, practice_id: str, total_score: float) -> None:
+        """标记会话已提交：写入状态/提交时间/总分。"""
         session = self._session.get(PracticeSession, practice_id)
         if session is None:
             return
@@ -140,6 +158,7 @@ class PracticeRepository:
         self._session.commit()
 
     def list_sessions(self, student_id: str, session_type: str | None = None) -> list[dict]:
+        """按学生列出练习历史（按开始时间倒序，可选的 `session_type` 过滤）。"""
         stmt = (
             select(PracticeSession)
             .where(PracticeSession.student_id == student_id)
@@ -162,10 +181,12 @@ class PracticeRepository:
         ]
 
     def _count_questions(self, practice_id: str) -> int:
+        """统计某次练习的答题条数（作为题量）。"""
         stmt = select(PracticeAnswer).where(PracticeAnswer.practice_id == practice_id)
         return len(self._session.scalars(stmt).all())
 
     def get_practice_result(self, practice_id: str) -> dict | None:
+        """取某次练习的完整回顾：汇总统计 + 每题判分明细；不存在返回 None。"""
         session = self._session.get(PracticeSession, practice_id)
         if session is None:
             return None
@@ -205,6 +226,7 @@ class PracticeRepository:
         }
 
     def _to_question(self, row: PracticeQuestion) -> Question:
+        """把 ORM 题目行映射为领域 `Question`（字段兜底空值）。"""
         return Question(
             question_id=row.question_id,
             video_id=row.video_id or "",

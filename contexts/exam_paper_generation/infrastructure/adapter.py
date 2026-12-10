@@ -1,3 +1,10 @@
+"""出题生产者适配器：实现 `self_practice` 定义的 `QuestionGenerationPort`。
+
+把领域纯函数（题量规划、锚点切片、清洗、确定性挖空）与 LLM 组合起来，
+产出领域 `Question` 列表。它是练习闭环的「生产者」，依赖方向只能指向
+`shared` + `self_practice.domain.ports`，禁止反向依赖编排者。
+"""
+
 import json
 import uuid
 
@@ -62,11 +69,14 @@ def _extract_json_list(content: str) -> list | None:
 
 
 class QuestionGenerationAdapter:
+    """出题适配器：依赖 SQLAlchemy Session（查视频/章节/锚点）与 LLM 端口。"""
+
     def __init__(self, session: Session, llm: LLMPort):
         self._session = session
         self._llm = llm
 
     def plan_counts(self, video_ids: list[str]) -> dict[str, int]:
+        """按视频时长规划每个视频的默认题量，返回 `{video_id: 题数}`。"""
         counts: dict[str, int] = {}
         for vid in video_ids:
             video = self._session.get(Video, vid)
@@ -76,6 +86,7 @@ class QuestionGenerationAdapter:
         return counts
 
     def generate_by_video(self, video_id: str, count: int) -> list[Question]:
+        """按单个视频出题：取锚点切片内容 → 规划题型 → 分题型生成。"""
         annotation = self._session.get(VideoAnnotation, video_id)
         if annotation is None:
             logger.warning("video_annotation_missing", video_id=video_id)

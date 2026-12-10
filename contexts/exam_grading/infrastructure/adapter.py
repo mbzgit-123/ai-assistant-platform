@@ -1,3 +1,9 @@
+"""批改生产者适配器：实现 `self_practice` 定义的 `GradingPort`。
+
+客观题（不定项/代码填空）走领域纯函数确定性判分，主观题交给 LLM 点评打分。
+它是练习闭环的「生产者」，依赖方向只能指向 `shared` + `self_practice.domain.ports`。
+"""
+
 import json
 
 from sqlalchemy.orm import Session
@@ -20,11 +26,14 @@ _GRADING_SYSTEM_PROMPT = (
 
 
 class GradingAdapter:
+    """批改适配器：客观题确定性判分，主观题走 LLM。"""
+
     def __init__(self, session: Session, llm: LLMPort):
         self._session = session
         self._llm = llm
 
     def grade(self, question: Question, answer_content: dict) -> GradeResult:
+        """对一道题的学生作答判分，按题型分派到客观题规则或 LLM 主观判分。"""
         if question.question_type == "multi_choice":
             correct, score = grade_multi_choice(
                 answer_content, question.reference_answer
