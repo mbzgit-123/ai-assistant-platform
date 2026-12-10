@@ -124,7 +124,14 @@ def test_start_reuses_without_regenerating():
     svc = PracticeService(qgen, FakeGrader(), repo)
     result = svc.start_practice("stu", "c1", ["v1"])
     assert qgen.calls == 0  # 未调用生成
-    assert [q["questionId"] for q in result["questions"]] == ["q_existing"]
+    assert len(result["questions"]) == 1
+    # 复用题被快照到新 id，不再沿用旧 id
+    assert result["questions"][0]["questionId"] != "q_existing"
+    assert result["questions"][0]["questionType"] == "multi_choice"
+    # 旧题被归档，复用查询只剩一份 active 题（即本次快照），不会累积
+    active = repo.find_questions_by_video("v1")
+    assert [q.question_id for q in active] == [result["questions"][0]["questionId"]]
+    assert active[0].question_id != "q_existing"
 
 
 def test_start_regenerate_forces_regeneration():

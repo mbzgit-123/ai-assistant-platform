@@ -8,7 +8,6 @@ import json
 
 from sqlalchemy.orm import Session
 
-# cd 测试
 from contexts.exam_grading.domain.grading import grade_code_fill, grade_multi_choice
 from contexts.self_practice.domain.ports import GradeResult, Question
 from shared.infrastructure.llm.port import LLMPort

@@ -6,7 +6,7 @@
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from contexts.self_practice.domain.ports import GradeResult, Question
@@ -110,6 +110,23 @@ class PracticeRepository:
                     status="active",
                 )
             )
+        self._session.commit()
+
+    def archive_questions(self, question_ids: list[str]) -> None:
+        """把被复用的旧题标记为 `reused`（归档）。
+
+        复用旧题时会给快照分配新 question_id 落库，旧题若仍保持 active，
+        `find_questions_by_video`（只查 active）会累积到多份。归档后每个视频
+        始终只有一份 active 题，复用查询稳定。
+        """
+        if not question_ids:
+            return
+        stmt = (
+            update(PracticeQuestion)
+            .where(PracticeQuestion.question_id.in_(question_ids))
+            .values(status="reused")
+        )
+        self._session.execute(stmt)
         self._session.commit()
 
     def save_answers(

@@ -66,14 +66,27 @@ class PracticeService:
 
         practice_id = "pr_" + uuid.uuid4().hex[:12]
 
-        reused_questions: list[Question] = []
+        reused_questions: list[Question] = []  # 复用旧题的快照（新 question_id）
+        reused_old_ids: list[str] = []  # 被复用的旧题 id（完成后归档）
         new_videos: list[str] = []
         for vid in video_ids:
             if not regenerate:
                 existing = self._repo.find_questions_by_video(vid)
                 if existing:
                     random.shuffle(existing)
-                    reused_questions.extend(existing)
+                    for q in existing:
+                        # 快照：给复用题分配新 id，归属到本次会话，同时记下旧 id 待归档
+                        reused_questions.append(
+                            Question(
+                                question_id="q_" + uuid.uuid4().hex[:12],
+                                video_id=q.video_id,
+                                question_type=q.question_type,
+                                content=q.content,
+                                reference_answer=q.reference_answer,
+                                explanation=q.explanation,
+                            )
+                        )
+                        reused_old_ids.append(q.question_id)
                     continue
             new_videos.append(vid)
 
@@ -88,7 +101,8 @@ class PracticeService:
         questions = reused_questions + new_questions
 
         self._repo.save_session(practice_id, student_id, video_ids)
-        self._repo.save_questions(practice_id, new_questions)
+        self._repo.save_questions(practice_id, questions)
+        self._repo.archive_questions(reused_old_ids)
 
         return {
             "practiceId": practice_id,

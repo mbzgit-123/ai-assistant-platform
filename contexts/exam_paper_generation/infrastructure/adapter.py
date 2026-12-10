@@ -181,6 +181,7 @@ class QuestionGenerationAdapter:
         return questions
 
     def _generate_type(self, video_id: str, qtype: str, n: int, text: str) -> list[Question]:
+        """调用 LLM 生成 n 道 `qtype` 题（初次 + 重试一次）；失败返回空列表。"""
         prompt = self._build_prompt(qtype, n, text)
         for _ in range(2):  # 初次 + 重试一次
             result = self._llm.chat(prompt)
@@ -191,6 +192,7 @@ class QuestionGenerationAdapter:
         return []
 
     def _build_questions(self, video_id: str, qtype: str, items: list) -> list[Question]:
+        """把 LLM 返回的 JSON 列表映射为领域 `Question`（跳过非字典项，字段兜底空值）。"""
         questions: list[Question] = []
         for item in items:
             if not isinstance(item, dict):
@@ -208,6 +210,7 @@ class QuestionGenerationAdapter:
         return questions
 
     def _slice(self, content_md: str, annotation: VideoAnnotation) -> str | None:
+        """按视频标注切出章节正文片段：优先首/尾锚点句，失败再用标题区间兜底。"""
         sliced = slice_content_md(
             content_md,
             annotation.start_sentence or "",
@@ -222,6 +225,7 @@ class QuestionGenerationAdapter:
         return self._slice_by_range(content_md, start_marker.strip(), end_marker.strip())
 
     def _slice_by_range(self, content_md: str, start_marker: str, end_marker: str) -> str | None:
+        """按标题区间兜底切片：在标题行中定位起止标记，返回二者之间的正文（含首尾）。"""
         if not start_marker or not end_marker:
             return None
         lines = content_md.split("\n")
@@ -239,6 +243,7 @@ class QuestionGenerationAdapter:
         return "\n".join(lines[start_i : end_i + 1])
 
     def _build_prompt(self, qtype: str, n: int, text: str) -> list[dict[str, str]]:
+        """构造出题提示词：系统角色 + 题型/题量/JSON 结构约束 + 课程正文。"""
         schema = _SCHEMAS.get(qtype, _SCHEMAS["short_answer"])
         instruction = (
             f"下面是课程内容，请基于它生成 {n} 道「{qtype}」题，"
