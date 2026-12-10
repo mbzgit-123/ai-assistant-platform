@@ -109,6 +109,16 @@ async def practice_history(
     return ok(data=result, trace_id=get_trace_id())
 
 
+@router.get("/{practiceId}/resume")
+async def resume_practice(
+    practiceId: str,
+    service: PracticeService = Depends(get_practice_service),
+):
+    """恢复未完成的练习/考试：按 practiceId 取回题目，供前端断点续做。"""
+    result = service.resume_practice(practiceId)
+    return ok(data=result, trace_id=get_trace_id())
+
+
 @router.get("/{practiceId}")
 async def get_practice(
     practiceId: str,

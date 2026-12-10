@@ -271,6 +271,24 @@ class PracticeService:
     def get_history(self, student_id: str, session_type: str | None = None) -> dict:
         return {"sessions": self._repo.list_sessions(student_id, session_type)}
 
+    def resume_practice(self, practice_id: str) -> dict | None:
+        """恢复未完成的练习/考试：按 practiceId 取回题目，供前端断点续做。
+
+        仅对 status=in_progress 的会话返回题卷；已提交或不存在返回 None。
+        返回的 questions 结构复用 `_to_frontend_question`，与出题接口一致，
+        前端可直接渲染并继续作答。
+        """
+        session = self._repo.get_session(practice_id)
+        if session is None or session.status != "in_progress":
+            return None
+        questions = self._repo.get_session_questions(practice_id)
+        return {
+            "practiceId": practice_id,
+            "sessionType": session.session_type or "practice",
+            "courseTitle": session.course_title or "",
+            "questions": [self._to_frontend_question(q) for q in questions],
+        }
+
     def _assert_daily_quota(
         self,
         student_id: str,

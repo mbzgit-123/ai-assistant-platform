@@ -147,6 +147,20 @@ class PracticeRepository:
         session = self._session.get(PracticeSession, practice_id)
         return session.student_id if session else None
 
+    def get_session(self, practice_id: str) -> PracticeSession | None:
+        """按 id 取练习会话（用于状态判断与恢复），不存在返回 None。"""
+        return self._session.get(PracticeSession, practice_id)
+
+    def get_session_questions(self, practice_id: str) -> list[Question]:
+        """按会话取全部题目（未提交时恢复题卷用），按创建时间升序。"""
+        stmt = (
+            select(PracticeQuestion)
+            .where(PracticeQuestion.practice_id == practice_id)
+            .order_by(PracticeQuestion.created_at.asc())
+        )
+        rows = self._session.scalars(stmt).all()
+        return [self._to_question(r) for r in rows]
+
     def mark_session_submitted(self, practice_id: str, total_score: float) -> None:
         """标记会话已提交：写入状态/提交时间/总分。"""
         session = self._session.get(PracticeSession, practice_id)

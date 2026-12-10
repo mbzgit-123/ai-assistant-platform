@@ -458,3 +458,44 @@ def test_history_filter_by_type():
 
     all_sessions = svc.get_history("stu")["sessions"]
     assert {s["practiceId"] for s in all_sessions} == {practice_pid, exam_pid}
+
+
+def test_resume_practice_returns_questions_when_in_progress():
+    svc = _service()
+    result = svc.generate_practice("stu", "# 文档", [{"videoId": "v1"}])
+    pid = result["practiceId"]
+    resumed = svc.resume_practice(pid)
+    assert resumed is not None
+    assert resumed["practiceId"] == pid
+    assert resumed["sessionType"] == "practice"
+    by_type = {q["type"]: q for q in resumed["questions"]}
+    assert set(by_type) == {"indefinite", "essay", "code", "scenario"}
+
+
+def test_resume_chapter_exam_returns_questions():
+    svc = _service()
+    result = svc.start_chapter_exam("stu", "c1", [{"videoId": "v1", "title": "t", "summary": "要点"}])
+    pid = result["practiceId"]
+    resumed = svc.resume_practice(pid)
+    assert resumed is not None
+    assert resumed["sessionType"] == "chapter_exam"
+    assert {q["type"] for q in resumed["questions"]} == {"indefinite", "essay", "code", "scenario"}
+
+
+def test_resume_practice_returns_none_when_submitted():
+    svc = _service_with_grader(RecordingGrader())
+    result = svc.generate_practice("stu", "# 文档", [{"videoId": "v1"}])
+    pid = result["practiceId"]
+    by_type = {q["type"]: q for q in result["questions"]}
+    svc.grade_practice(pid, [
+        {"questionId": by_type["indefinite"]["id"], "answer": [0]},
+        {"questionId": by_type["essay"]["id"], "answer": "x"},
+        {"questionId": by_type["code"]["id"], "answer": ["1"]},
+        {"questionId": by_type["scenario"]["id"], "answer": "x"},
+    ])
+    assert svc.resume_practice(pid) is None
+
+
+def test_resume_practice_returns_none_when_missing():
+    svc = _service()
+    assert svc.resume_practice("pr_nonexistent") is None
